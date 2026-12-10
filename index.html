@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FOCUS RANGE</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; overflow: hidden; background: #152027; color: #effaff;
+      font: 600 16px system-ui, sans-serif;
+    }
+    canvas, main { position: fixed; inset: 0; }
+    main {
+      display: grid; align-items: center; padding: 8vw;
+      background: linear-gradient(90deg, #101b24f5, #101b2477 60%, transparent);
+    }
+    h1 {
+      margin: 0; line-height: .95; white-space: pre-line;
+      font-size: clamp(44px, 9vw, 120px); letter-spacing: -.06em;
+    }
+    p { color: #c1d3dc; line-height: 1.7; }
+    #actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    button {
+      cursor: pointer; border: 1px solid #65ffe1; border-radius: 6px;
+      padding: 15px 24px; color: #0c2227; background: #65ffe1;
+      text-align: left; font: inherit;
+    }
+    button:hover, button:focus-visible { background: white; }
+    button small { display: block; margin-top: 6px; }
+    #hud {
+      position: fixed; inset: 0 0 auto; display: flex;
+      justify-content: space-between; padding: 20px 5vw;
+      background: linear-gradient(#111c28d9, transparent);
+      text-shadow: 0 2px 4px black; pointer-events: none;
+    }
+    #cross, #count {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      pointer-events: none; text-shadow: 0 1px 4px black;
+    }
+    #cross { font: bold 20px monospace; }
+    #count { top: 39%; font-size: 60px; }
+    [hidden] { display: none !important; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas aria-label="3D 에임 훈련장"></canvas>
+
+  <header id="hud" hidden>
+    <span id="mode"></span>
+    <span id="time"></span>
+    <span id="score"></span>
+  </header>
+
+  <main>
+    <section>
+      <h1 id="title">FOCUS RANGE</h1>
+      <p id="detail">3D 훈련장을 불러오는 중이에요.</p>
+      <div id="actions"></div>
+    </section>
+  </main>
+
+  <div id="cross" hidden>+</div>
+  <div id="count" aria-hidden="true"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+    const select = selector => document.querySelector(selector);
+    const canvas = select('canvas');
+    const menu = select('main');
+    const hud = select('#hud');
+    const cross = select('#cross');
+    const count = select('#count');
+    const timeLabel = select('#time');
+    const scoreLabel = select('#score');
+    const duration = 30;
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    } catch (error) {
+      select('#detail').textContent = '이 브라우저에서 3D 화면을 시작하지 못했어요.';
+      throw error;
+    }
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xb1d4e8);
+    const camera = new THREE.PerspectiveCamera(65, 1, 0.05, 60);
+    camera.position.set(0, 2, 5);
+    scene.add(camera);
+    const controls = new PointerLockControls(camera, canvas);
+
+    function block(size, position, color, parent = scene) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(...size),
+        new THREE.MeshStandardMaterial({ color })
+      );
+      mesh.position.set(...position);
+      parent.add(mesh);
+    }
+
+    function tiledPlane(width, height, position, rotation, colors) {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = 128;
+      const ctx = tile.getContext('2d');
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = colors[1];
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillRect(64, 64, 64, 64);
+
+      const texture = new THREE.CanvasTexture(tile);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(width / 2, height / 2);
+
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide })
+      );
+      plane.position.set(...position);
+      plane.rotation.set(...rotation);
+      scene.add(plane);
+    }
+
+    const walls = ['#424b55', '#505a65'];
+    tiledPlane(20, 20, [0, 0, 0], [-Math.PI / 2, 0, 0], ['#89959c', '#a5adb4']);
+
+    for (const side of [-1, 1]) {
+      tiledPlane(20, 8, [0, 4, side * 10], [0, 0, 0], walls);
+      tiledPlane(20, 8, [side * 10, 4, 0], [0, Math.PI / 2, 0], walls);
+      block([5, .4, 20], [side * 7.5, 8, 0], 0x42515a);
+      for (let step = 0; step < 3; step++) {
+        const height = .55 * (step + 1);
+        block([1.3, height, 5], [side * (6 + step * 1.3), height / 2, -6], 0x65717b);
+      }
+    }
+
+    scene.add(new THREE.HemisphereLight(0xd7efff, 0x7d858a, 1.8));
+    const daylight = new THREE.DirectionalLight(0xe0f3ff, 2.5);
+    daylight.position.set(-3, 10, 4);
+    scene.add(daylight);
+
+    block([.15, .14, .46], [.34, -.25, -.62], 0x303d46, camera);
+    block([.07, .015, .16], [.34, -.17, -.62], 0x24d8bd, camera);
+
+    const targetMaterial = new THREE.MeshStandardMaterial({
+      color: 0x20ffe1, emissive: 0x00877e, roughness: .2
+    });
+    const target = new THREE.Mesh(new THREE.SphereGeometry(.4, 36, 24), targetMaterial);
+    target.position.set(1.8, 2.5, -5);
+    scene.add(target);
+
+    const raycaster = new THREE.Raycaster();
+    const center = new THREE.Vector2(0, 0);
+
+    function isAimingAtTarget() {
+      camera.updateMatrixWorld();
+      target.updateMatrixWorld();
+      raycaster.setFromCamera(center, camera);
+      return raycaster.intersectObject(target, false).length > 0;
+    }
+
+    function showMenu(title, detail, actions) {
+      menu.hidden = false;
+      hud.hidden = cross.hidden = true;
+      count.textContent = '';
+      select('#title').textContent = title;
+      select('#detail').textContent = detail;
+      const list = select('#actions');
+      list.replaceChildren();
+
+      for (const [label, action, description] of actions) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        if (description) {
+          const small = document.createElement('small');
+          small.textContent = description;
+          button.append(small);
+        }
+        button.addEventListener('click', action);
+        list.append(button);
+      }
+    }
+
+    function showModes() {
+      showMenu('모드 선택', '두 모드 모두 30초 동안 진행돼요.', [
+        ['플릭', () => start('플릭'), '표적을 조준하고 클릭'],
+        ['트래킹', () => start('트래킹'), '움직이는 표적을 조준점으로 따라가기']
+      ]);
+    }
+
+    let round = null;
+    let previousTime = 0;
+    let running = false;
+
+    function start(mode) {
+      round = {
+        mode, countdown: 3, elapsed: 0, hits: 0, shots: 0,
+        spawnedAt: 0, totalHitTime: 0, tracked: 0, streak: 0, longest: 0
+      };
+      camera.rotation.set(0, 0, 0);
+      target.position.set(0, 2.2, -5);
+      targetMaterial.emissive.setHex(0x00877e);
+      requestLock();
+    }
+
+    function requestLock() {
+      try {
+        canvas.requestPointerLock()?.catch(lockFailed);
+      } catch {
+        lockFailed();
+      }
+    }
+
+    function lockFailed() {
+      if (!round) return;
+      showMenu('마우스 연결 실패', '일반 크롬이나 엣지 탭에서 다시 시도해 주세요.', [
+        ['다시 시도', requestLock], ['모드 선택', showModes]
+      ]);
+    }
+
+    document.addEventListener('pointerlockerror', lockFailed);
+    document.addEventListener('pointerlockchange', () => {
+      if (!round) return;
+      if (document.pointerLockElement === canvas) {
+        previousTime = performance.now();
+        running = true;
+        menu.hidden = false;
+        menu.hidden = true;
+        hud.hidden = cross.hidden = false;
+      } else if (running) {
+        running = false;
+        showMenu('일시정지', '계속하기를 누르면 남은 시간부터 재개해요.', [
+          ['계속하기', requestLock],
+          ['모드 변경', () => { round = null; showModes(); }]
+        ]);
+      }
+    });
+
+    function score(r) {
+      if (r.mode === '플릭') return r.shots ? 100 * r.hits / r.shots : 0;
+      return r.elapsed ? 100 * r.tracked / r.elapsed : 0;
+    }
+
+    function finish() {
+      const r = round;
+      const flick = r.mode === '플릭';
+      const key = 'focus-range:' + r.mode;
+      let best = flick ? r.hits : score(r);
+      try {
+        best = Math.max(best, Number(localStorage.getItem(key)) || 0);
+        localStorage.setItem(key, String(best));
+      } catch {
+        // 브라우저가 저장을 차단해도 현재 결과는 표시한다.
+      }
+
+      const average = r.hits ? Math.round(1000 * r.totalHitTime / r.hits) + 'ms' : '—';
+      const detail = flick
+        ? `명중 ${r.hits}회 · 명중률 ${score(r).toFixed(1)}% · 평균 명중 시간 ${average} · 최고 ${best}회`
+        : `추적률 ${score(r).toFixed(1)}% · 최장 연속 ${r.longest.toFixed(2)}초 · 최고 ${best.toFixed(1)}%`;
+
+      running = false;
+      round = null;
+      document.exitPointerLock();
+      showMenu('훈련 결과', detail, [
+        ['다시 도전', () => start(r.mode)], ['모드 변경', showModes]
+      ]);
+    }
+
+    function updateRound(now) {
+      if (!running) return;
+      const r = round;
+      let dt = Math.max(0, (now - previousTime) / 1000);
+      previousTime = now;
+
+      const countdownTime = Math.min(dt, r.countdown);
+      r.countdown -= countdownTime;
+      dt = Math.min(dt - countdownTime, duration - r.elapsed);
+
+      if (r.mode === '트래킹' && dt > 0) {
+        if (isAimingAtTarget()) {
+          r.tracked += dt;
+          r.streak += dt;
+          r.longest = Math.max(r.longest, r.streak);
+        } else {
+          r.streak = 0;
+        }
+      }
+
+      r.elapsed += dt;
+      if (r.mode === '트래킹') {
+        target.position.set(
+          3.4 * Math.sin(r.elapsed * 1.15),
+          2.2 + .9 * Math.sin(r.elapsed * 1.7),
+          -5
+        );
+      } else if (r.elapsed - r.spawnedAt > .12) {
+        targetMaterial.emissive.setHex(0x00877e);
+      }
+
+      count.textContent = r.countdown > 0 ? Math.ceil(r.countdown) : '';
+      select('#mode').textContent = r.mode;
+      timeLabel.textContent = `${Math.ceil(duration - r.elapsed)}초`;
+      const metric = r.mode === '플릭' ? '명중률' : '추적률';
+      scoreLabel.textContent = `${metric} ${score(r).toFixed(0)}%`;
+      if (r.elapsed >= duration) finish();
+    }
+
+    canvas.addEventListener('mousedown', event => {
+      if (!running || event.button !== 0 || round.mode !== '플릭') return;
+      updateRound(performance.now());
+      if (!round || round.countdown > 0) return;
+
+      round.shots++;
+      if (!isAimingAtTarget()) return;
+
+      round.hits++;
+      round.totalHitTime += round.elapsed - round.spawnedAt;
+      round.spawnedAt = round.elapsed;
+      target.position.set((Math.random() - .5) * 8, 1.2 + Math.random() * 3, -5);
+      targetMaterial.emissive.setHex(0x25eaca);
+    });
+
+    function resize() {
+      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+    }
+
+    addEventListener('resize', resize);
+    resize();
+    showMenu('FOCUS\nRANGE', '플릭과 트래킹을 위한 1인칭 에임 훈련장', [
+      ['훈련 시작 →', showModes]
+    ]);
+
+    renderer.setAnimationLoop(() => {
+      updateRound(performance.now());
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
